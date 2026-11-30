@@ -477,6 +477,7 @@ h4.sec{font-size:.84rem;font-weight:600;color:var(--mu);margin:14px 0 8px}
 .vkb .fi:focus{outline:2px solid var(--p);outline-offset:0}
 .vkb img{display:block;max-width:100%;margin-top:12px;border-radius:12px;background:#fff}
 .vke{color:var(--te);font-size:.88rem;margin-top:12px}
+.vkp{display:flex;align-items:center;gap:12px}.vkp img{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--s1)}.vkp b{display:block}.vkd{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--p);margin-right:6px}
 .vkr{display:flex;gap:8px;margin-top:18px}.vkr .btn{flex:1;justify-content:center;padding:0 12px}.vkr .btn[disabled]{opacity:.6}
 .srow2 .btn{flex:1 1 auto;justify-content:center;text-decoration:none}
 .ymcode{padding:6px 0}
@@ -1198,7 +1199,7 @@ function renderSettings(){const b=$('#sbody');if(!b)return;b.dataset.ok=1;
   card('Объём',`<h4 class="sec">Треков одного исполнителя</h4>`+segB('rcap',[[1,'1'],[2,'2'],[3,'3'],[5,'5']])+`<h4 class="sec">Размер ленты</h4>`+segB('rn',[[10,'10'],[20,'20'],[30,'30']]))+
   card('Поведение ленты',tglB('rtaste','Учитывать прослушивания','Если избранного мало')+tglB('rflow','Играть дальше по ленте','После трека включается следующий из ленты')+tglB('rauto','Листать ленту самой','Каждые несколько секунд')+
    `<div class="seg two" style="margin-top:10px"><button data-act="rfresh">Обновить ленту</button><button data-act="rtaste0">Сбросить мой вкус</button></div>`);
- else h=ymCard()+vkCard()+scCard()+spCard()+
+ else h=ymCard()+vkidCard()+vkCard()+scCard()+spCard()+
   card('Скачивание',segB('dlTo',[['both','Везде'],['lib','В медиатеку'],['file','Файлом']])+`<p class="hint">В медиатеке трек играет без интернета и лежит в разделе «Загрузки». Файл сохраняется в загрузки телефона. Audius качается напрямую. Для YouTube приложение пробует Cobalt, Piped, затем ищет этот же трек на Audius и в Яндекс Музыке.</p>`)+
   card('Cobalt для YouTube (необязательно)',`<div class="seg two"><button data-act="cobalt">${cfg.cobalt?'Адрес: '+esc(cfg.cobalt.replace(/^https?:\/\//,'').slice(0,18)):'Указать адрес'}</button><button data-act="cobaltk">${cfg.cobaltk?'Ключ задан':'Ключ API'}</button></div>`)+
   card('Поиск по YouTube',`<div class="seg two"><button data-act="sx">Свой воркер</button><button data-act="pipe">Сервер Piped</button></div><button class="btn alt full" data-act="ykey">Ключ YouTube API</button>`);
@@ -1418,6 +1419,49 @@ function vkCard(){const gw=vkBase();let b;
   `<div class="srow2" style="margin-top:8px">${sbtn('vkgw','Изменить адрес шлюза')}${sbtn('vkua','Вход как: '+(cfg.vkUa==='official'?'официальный VK':'Kate Mobile'))}</div>`;
   if(cfg.vkTok&&!vkInfo&&!vkChk){vkChk=1;vkCheck().then(()=>{vkChk=0;if(stab==='svc')renderSettings()})}}
  return card('VK Музыка',b,'Поиск, ваша музыка и рекомендации, как в VK X. Вход по логину и паролю, в том числе с двухфакторной аутентификацией. Неофициальный способ, VK может его ограничить.')}
+/* ================= VK ID: отдельная авторизация (OAuth 2.1 + PKCE, без секрета) ================= */
+let vkidS=ls.get('vkid',null),vkidSt=vkidS?'ok':'off',vkidErr='',vkidRP=null,vkidChk=0;
+const VKID_EP='https://id.vk.ru',vkidCid=()=>String(cfg.vkidId||'').trim(),
+ vkidWebRu=()=>location.origin+location.pathname.replace(/[^/]*$/,'')+'vk-callback.html',
+ vkidRu=()=>window.AndroidBridge?'vk'+vkidCid()+'://vk.ru/blank.html':vkidWebRu(),
+ vkidRnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[b&63]).join(''),
+ vkidSave=()=>{try{vkidS?localStorage.setItem('vkid',JSON.stringify(vkidS)):localStorage.removeItem('vkid')}catch{}};
+async function vkidChal(v){return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+async function vkidPost(p,b){const o={method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(b)};let r;
+ try{r=await fetch(VKID_EP+p,o)}catch(e){if(!vkBase())throw new Error('нет связи с VK ID (сеть или CORS). Укажите шлюз в «VK Музыка»');r=await fetch(vkBase()+'/vkid'+p,o)}
+ const j=await r.json().catch(()=>null);if(!j||j.error)throw new Error((j&&(j.error_description||j.error))||('VK ID '+r.status));return j}
+function vkidTok(j,did){const o=vkidS||{};vkidS={...o,at:j.access_token,rt:j.refresh_token||o.rt,exp:Date.now()+(j.expires_in||3600)*1e3,did:did||o.did,uid:j.user_id||o.uid};vkidSave()}
+async function vkidProf(){const j=await vkidPost('/oauth2/user_info',{client_id:vkidCid(),access_token:vkidS.at}),u=j.user||{};vkidS.u={name:[u.first_name,u.last_name].filter(Boolean).join(' '),avatar:u.avatar||'',id:u.user_id||vkidS.uid};vkidSave()}
+function vkidFresh(){if(!vkidS)return Promise.reject(new Error('нет сессии'));if(vkidS.exp>Date.now()+6e4)return Promise.resolve();
+ return vkidRP||(vkidRP=vkidPost('/oauth2/auth',{grant_type:'refresh_token',refresh_token:vkidS.rt,client_id:vkidCid(),device_id:vkidS.did,state:vkidRnd(32)}).then(j=>vkidTok(j)).catch(e=>{if(/invalid|expired|revoked|token/i.test(e.message)){vkidS=null;vkidSave();vkidSt='off'}throw e}).finally(()=>{vkidRP=null}))}
+async function vkidCheck(){try{await vkidFresh();await vkidProf();vkidErr=''}catch(e){vkidErr=vkidS?'Не удалось обновить профиль: '+e.message:'Сессия VK ID закончилась, войдите снова'}}
+async function vkidLogin(){if(!vkidCid()){A.vkidid();if(!vkidCid())return}
+ const v=vkidRnd(64),s=vkidRnd(32),ru=vkidRu();ls.set('vkidp',{v,s,ru,t:Date.now()});
+ const u=VKID_EP+'/authorize?'+new URLSearchParams({response_type:'code',client_id:vkidCid(),redirect_uri:ru,state:s,code_challenge:await vkidChal(v),code_challenge_method:'S256',scope:'vkid.personal_info'});
+ vkidSt='load';vkidErr='';renderSettings();
+ if(window.AndroidBridge){if(AndroidBridge.openAuth)AndroidBridge.openAuth(u);else window.open(u,'_blank')}else location.assign(u)}
+async function vkidReturn(d){const p=ls.get('vkidp',null);try{localStorage.removeItem('vkidp')}catch{}
+ const bad=m=>{vkidErr=m;vkidSt=vkidS?'ok':'off';renderSettings()};
+ if(!p||Date.now()-p.t>6e5)return bad('Сессия входа устарела. Попробуйте ещё раз');
+ if(d.error)return bad(d.error==='access_denied'?'Вход отменён':'VK ID: '+(d.error_description||d.error));
+ if(!d.code||!d.device_id||d.state!==p.s)return bad('Ответ VK ID не прошёл проверку (state)');
+ vkidSt='load';renderSettings();
+ try{vkidTok(await vkidPost('/oauth2/auth',{grant_type:'authorization_code',code:d.code,code_verifier:p.v,client_id:vkidCid(),device_id:d.device_id,redirect_uri:p.ru,state:vkidRnd(32)}),d.device_id);
+  await vkidProf().catch(()=>{});vkidErr='';vkidSt='ok';toast('VK ID подключён');renderSettings()}catch(e){bad(e.message)}}
+function vkidParse(s){try{const q=new URL(s,location.href).searchParams;let d={};const p=q.get('payload');if(p)try{d=JSON.parse(p)}catch{}
+ for(const k of['code','state','device_id','error','error_description'])if(q.get(k)&&!d[k])d[k]=q.get(k);return d}catch{return{}}}
+window.mdVkidReturn=u=>vkidReturn(vkidParse(u)); /* вызывается из MainActivity (Android) */
+setTimeout(()=>{try{const c=localStorage.getItem('vkid_cb');if(c){localStorage.removeItem('vkid_cb');vkidReturn(JSON.parse(c))}}catch{}},0);
+function vkidCard(){const e=vkidErr?`<p class="vke">${esc(vkidErr)}</p>`:'';let b;
+ if(!vkidCid())b=`<p class="hint">Создайте приложение в кабинете VK ID и укажите его ID. Доверенный Redirect URI: <b>${esc(vkidWebRu())}</b></p>${e}<div class="srow2">${sbtn('vkidid','Указать ID приложения','pri')}</div>`;
+ else if(vkidSt==='load')b='<p class="hint"><i class="vkd"></i>Подключаю…</p>';
+ else if(vkidS){const u=vkidS.u||{};if(!vkidChk){vkidChk=1;vkidCheck().then(()=>{if(stab==='svc')renderSettings()})}
+  b=`<div class="vkp">${u.avatar?`<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer">`:''}<div><b>${esc(u.name||'Аккаунт VK')}</b><span class="hint"><i class="vkd"></i>Подключено${u.id?' · id'+esc(u.id):''}</span></div></div>${e}<div class="srow2" style="margin-top:10px">${sbtn('vkidref','Обновить')}${sbtn('vkidout','Выйти')}</div>`}
+ else b=`${e}<div class="srow2">${sbtn('vkidlogin','Войти через ВКонтакте','pri')}${sbtn('vkidid','ID приложения')}</div>`;
+ return card('Аккаунт ВКонтакте (VK ID)',b,'Отдельный вход через официальный VK ID: имя и аватар. Доступ к музыке этот вход не даёт: VK не выдаёт сторонним приложениям методы audio.*')}
+Object.assign(A,{vkidlogin:()=>vkidLogin(),vkidout:async()=>{const s=vkidS;vkidS=null;vkidSave();vkidSt='off';vkidErr='';renderSettings();toast('VK ID: вы вышли');if(s)vkidPost('/oauth2/logout',{client_id:vkidCid(),access_token:s.at}).catch(()=>{})},
+ vkidid:()=>{const v=prompt('ID приложения VK ID (число). Redirect URI в кабинете VK ID:\n'+vkidWebRu()+(window.AndroidBridge?'\nAndroid: vk<ID>://vk.ru/blank.html':''),cfg.vkidId||'');if(v===null)return;cfg.vkidId=v.trim().replace(/\D/g,'');saveCfg();renderSettings()},
+ vkidref:async()=>{vkidErr='';vkidSt='load';renderSettings();await vkidCheck();vkidSt=vkidS?'ok':'off';renderSettings()}});
 /* ================= SoundCloud (через шлюз) и Spotify (PKCE) ================= */
 const scBase=()=>String(cfg.scgw||cfg.vkgw||'').trim().replace(/\/+$/,''),scOn=()=>!!(cfg.sc&&scBase());
 async function scJ(p){const r=await fetch(scBase()+p),j=await r.json().catch(()=>null);if(!r.ok||!j||j.error)throw new Error((j&&j.error)||('SoundCloud '+r.status));return j}

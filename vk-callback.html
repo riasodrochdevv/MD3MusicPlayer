@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>VK ID</title></head>
+<body>Возвращаю в плеер…
+<script>
+/* Страница возврата VK ID: один встроенный скрипт, никаких внешних ресурсов (требование VK к redirect-странице).
+   Код не обменивается здесь: только передаётся в приложение и тут же убирается из адреса. */
+(function(){var d={};try{var q=new URLSearchParams(location.search),p=q.get('payload');
+if(p){try{d=JSON.parse(p)}catch(e){}}
+['code','state','device_id','error','error_description'].forEach(function(k){if(q.get(k)&&!d[k])d[k]=q.get(k)});
+localStorage.setItem('vkid_cb',JSON.stringify(d))}catch(e){}
+try{history.replaceState(null,'','vk-callback.html')}catch(e){}
+location.replace('./')})();
+</script></body></html>
